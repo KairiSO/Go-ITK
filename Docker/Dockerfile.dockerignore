@@ -1,0 +1,14 @@
+.git
+.gitignore
+postgres_data
+*.log
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.tmp
+*.bak
+*.swp
