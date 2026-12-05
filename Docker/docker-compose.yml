@@ -36,6 +36,36 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/wallets >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  test:
+    image: golang:1.26-alpine
+    profiles: ["test"]
+    working_dir: /src
+    volumes:
+      - ..:/src
+      - go_mod_cache:/go/pkg/mod
+    environment:
+      TEST_DB_DSN: "host=db port=5432 user=${DB_USER:-alvarise} password=${DB_PASSWORD:-YYy6sy2n} dbname=${DB_NAME:-mydb} sslmode=disable"
+      GIN_MODE: test
+    command: ["go", "test", "./...", "-count=1", "-v"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api-test:
+    image: alpine:3.21
+    profiles: ["api-test"]
+    working_dir: /work
+    volumes:
+      - ../scripts:/work:ro
+    entrypoint: ["sh", "-c", "apk add --no-cache bash curl >/dev/null && bash /work/test_api.sh http://app:8080"]
+    depends_on:
+      app:
+        condition: service_healthy
 
 volumes:
   postgres_data:
+  go_mod_cache:

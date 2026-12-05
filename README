@@ -6,3 +6,8 @@
 
 обычное тестирование работоспособности: go test ./... -v
 тесты конкурентности: go test -run 'Concurrent|Throughput' -v
+
+Тесты в поднятом контейнере:
+    docker compose -f Docker/docker-compose.yml --profile test run --rm test
+    
+    docker compose -f Docker/docker-compose.yml --profile test run --rm test go test -run 'Concurrent|Throughput' -count=1 -v
