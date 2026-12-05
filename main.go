@@ -3,19 +3,38 @@ package main
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	_ "embed"
+	"errors"
 	"log"
-	"my-gin-app/db"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
+	"github.com/gin-gonic/gin"
 	_ "github.com/lib/pq"
 )
+
+//go:embed web/index.html
+var indexHTML []byte
 
 func getEnv(key, defaultValue string) string {
 	if value, exists := os.LookupEnv(key); exists {
 		return value
 	}
 	return defaultValue
+}
+
+// registerRoutes регистрирует все HTTP-маршруты приложения.
+func registerRoutes(router *gin.Engine, conn *sql.DB) {
+	handler := &walletHandler{db: conn}
+
+	router.GET("/", func(c *gin.Context) {
+		c.Data(http.StatusOK, "text/html; charset=utf-8", indexHTML)
+	})
+	router.GET("/wallets", handler.listWallets)
+	router.POST("/wallets/change", handler.changeBalance)
 }
 
 func main() {
@@ -25,7 +44,8 @@ func main() {
 	password := getEnv("DB_PASSWORD", "YYy6sy2n")
 	dbname := getEnv("DB_NAME", "mydb")
 
-	psqlInfo := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", host, port, user, password, dbname)
+	psqlInfo := "host=" + host + " port=" + port + " user=" + user +
+		" password=" + password + " dbname=" + dbname + " sslmode=disable"
 
 	conn, err := sql.Open("postgres", psqlInfo)
 	if err != nil {
@@ -33,36 +53,37 @@ func main() {
 	}
 	defer conn.Close()
 
-	err = conn.Ping()
-	if err != nil {
-		log.Fatalf("Ошибка пинга данных: %v\n", err)
+	if err := conn.Ping(); err != nil {
+		log.Fatalf("Ошибка пинга базы данных: %v\n", err)
 	}
-	fmt.Println("Подключено к бд")
+	log.Println("Подключено к бд")
 
-	queries := db.New(conn)
+	router := gin.Default()
+	registerRoutes(router, conn)
 
-	walletID := "550e8400-e29b-41d4-a716-446655440001"
-	newBalance := int64(12000)
-
-	params := db.UpdateWalletBalanceParams{
-		ID:      walletID,
-		Balance: newBalance,
+	httpPort := getEnv("APP_PORT", "8080")
+	srv := &http.Server{
+		Addr:    ":" + httpPort,
+		Handler: router,
 	}
 
-	wallet, err := queries.GetWallet(context.Background(), walletID)
-	if err != nil {
-		log.Fatalf("Ошибка получения кошелька: %v\n", err)
-	}
-	fmt.Printf("Счет: %s\nБаланс: %d\n", wallet.ID, wallet.Balance)
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("Ошибка HTTP-сервера: %v\n", err)
+		}
+	}()
+	log.Printf("HTTP-сервер запущен на порту %s\n", httpPort)
 
-	err = queries.UpdateWalletBalance(context.Background(), params)
-	if err != nil {
-		log.Fatalf("ошибка при обновлеении")
-	}
+	// Корректно завершаем работу по SIGINT/SIGTERM
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
 
-	updateWallet, err := queries.GetWallet(context.Background(), walletID)
-	if err != nil {
-		log.Fatalf("ошибка при получении обновленного кошелька")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Ошибка остановки HTTP-сервера: %v\n", err)
 	}
-	fmt.Printf("Новый баланс %d\n", updateWallet.Balance)
+	log.Println("HTTP-сервер остановлен")
 }

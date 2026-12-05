@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кошельки</title>
+</head>
+<body>
+  <h3>Изменение баланса</h3>
+
+  <p>
+    Кошелёк:
+    <select id="wallet"></select>
+    Баланс: <b id="balance">—</b>
+  </p>
+
+  <p>
+    Сумма:
+    <input id="amount" type="number" min="1" step="1" value="100">
+    <button onclick="change('DEPOSIT')">Пополнить</button>
+    <button onclick="change('WITHDRAW')">Списать</button>
+  </p>
+
+  <p id="status"></p>
+
+  <script>
+    const walletEl = document.getElementById('wallet');
+    const balanceEl = document.getElementById('balance');
+    const amountEl = document.getElementById('amount');
+    const statusEl = document.getElementById('status');
+
+    let wallets = [];
+
+    function showBalance() {
+      const w = wallets.find((w) => w.wallet_id === walletEl.value);
+      balanceEl.textContent = w ? w.balance : '—';
+    }
+
+    async function loadWallets(keepId) {
+      const res = await fetch('/wallets');
+      wallets = (await res.json()).wallets || [];
+
+      walletEl.innerHTML = '';
+      for (const w of wallets) {
+        const opt = document.createElement('option');
+        opt.value = w.wallet_id;
+        opt.textContent = w.wallet_id;
+        walletEl.appendChild(opt);
+      }
+      if (keepId) walletEl.value = keepId;
+
+      showBalance();
+    }
+
+    async function change(operationType) {
+      const amount = Number(amountEl.value);
+      if (!walletEl.value || !Number.isInteger(amount) || amount <= 0) {
+        statusEl.textContent = 'Выберите кошелёк и укажите целую сумму больше нуля';
+        return;
+      }
+
+      const res = await fetch('/wallets/change', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          wallet_id: walletEl.value,
+          operation_type: operationType,
+          amount: amount,
+        }),
+      });
+      const data = await res.json();
+
+      statusEl.textContent = res.ok
+        ? operationType + ' ' + amount + ': баланс ' + data.balance
+        : 'Ошибка: ' + data.error;
+
+      if (res.ok) await loadWallets(walletEl.value);
+    }
+
+    walletEl.addEventListener('change', showBalance);
+    loadWallets();
+  </script>
+</body>
+</html>

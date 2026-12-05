@@ -2,7 +2,7 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries: "dbconfig/query.sql"
-    schema: "dbconfig/01schema.sql"
+    schema: "dbconfig/schema.sql"
     gen:
       go:
         package: "db"

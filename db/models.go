@@ -8,10 +8,3 @@ type Wallet struct {
 	ID      string
 	Balance int64
 }
-
-type WalletOperation struct {
-	ID            int64
-	WalletID      string
-	OperationType string
-	Amount        int64
-}

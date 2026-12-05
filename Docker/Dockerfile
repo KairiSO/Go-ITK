@@ -19,4 +19,6 @@ COPY --from=builder /out/app /app/app
 
 USER appuser
 
+EXPOSE 8080
+
 ENTRYPOINT ["/app/app"]

@@ -9,7 +9,26 @@ import (
 	"context"
 )
 
-const getWallet = `-- name: GetWallet :one
+const depositWallet = `
+UPDATE public.wallets
+SET balance = balance + $2
+WHERE id = $1
+RETURNING id, balance
+`
+
+type DepositWalletParams struct {
+	ID      string
+	Balance int64
+}
+
+func (q *Queries) DepositWallet(ctx context.Context, arg DepositWalletParams) (Wallet, error) {
+	row := q.db.QueryRowContext(ctx, depositWallet, arg.ID, arg.Balance)
+	var i Wallet
+	err := row.Scan(&i.ID, &i.Balance)
+	return i, err
+}
+
+const getWallet = `
 SELECT id, balance FROM public.wallets WHERE id = $1
 `
 
@@ -20,18 +39,48 @@ func (q *Queries) GetWallet(ctx context.Context, id string) (Wallet, error) {
 	return i, err
 }
 
-const updateWalletBalance = `-- name: UpdateWalletBalance :exec
-UPDATE public.wallets
-SET balance = $2
-WHERE id = $1
+const listWallets = `-- name: ListWallets :many
+SELECT id, balance FROM public.wallets ORDER BY id
 `
 
-type UpdateWalletBalanceParams struct {
+func (q *Queries) ListWallets(ctx context.Context) ([]Wallet, error) {
+	rows, err := q.db.QueryContext(ctx, listWallets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Wallet
+	for rows.Next() {
+		var i Wallet
+		if err := rows.Scan(&i.ID, &i.Balance); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const withdrawWallet = `-- name: WithdrawWallet :one
+UPDATE public.wallets
+SET balance = balance - $2
+WHERE id = $1 AND balance >= $2
+RETURNING id, balance
+`
+
+type WithdrawWalletParams struct {
 	ID      string
 	Balance int64
 }
 
-func (q *Queries) UpdateWalletBalance(ctx context.Context, arg UpdateWalletBalanceParams) error {
-	_, err := q.db.ExecContext(ctx, updateWalletBalance, arg.ID, arg.Balance)
-	return err
+func (q *Queries) WithdrawWallet(ctx context.Context, arg WithdrawWalletParams) (Wallet, error) {
+	row := q.db.QueryRowContext(ctx, withdrawWallet, arg.ID, arg.Balance)
+	var i Wallet
+	err := row.Scan(&i.ID, &i.Balance)
+	return i, err
 }
